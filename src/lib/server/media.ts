@@ -7,8 +7,9 @@ import type { PlaybackResult, Stream } from 'openhongguo';
 import { validDemoEpisode } from '../demo';
 import { AppError, type PlaybackInfo, type Source } from '../types';
 import { assertLiveId, cached, getClient } from './catalog';
+import { cacheRoot } from './runtime';
 
-const cacheDir = path.join(process.cwd(), '.cache', 'media');
+const cacheDir = path.join(cacheRoot, 'media');
 const state = globalThis as typeof globalThis & { piankeJobs?: Map<string, Promise<string>> };
 const MAX_AGE = 30 * 60_000;
 type PreparedMedia = { file: string; quality: string; qualities: string[] };

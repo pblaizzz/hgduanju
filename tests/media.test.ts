@@ -9,6 +9,7 @@ import ffmpeg from '@ffmpeg-installer/ffmpeg';
 import type { Client } from 'openhongguo';
 import { NextRequest } from 'next/server';
 import { getPlaybackInfo, prepareMedia, selectStream } from '../src/lib/server/media';
+import { cacheRoot } from '../src/lib/server/runtime';
 import { GET as media } from '../src/app/api/media/[id]/route';
 
 test('default stream selection prefers browser-compatible video and respects explicit quality', () => {
@@ -53,7 +54,7 @@ test('CENC input is prepared as a seekable MP4 and served with correct byte rang
   } finally {
     state.piankeClient = previousClient;
     if (preparedFile) await unlink(preparedFile).catch(() => {});
-    const mediaDir = path.join(process.cwd(), '.cache', 'media');
+    const mediaDir = path.join(cacheRoot, 'media');
     for (const name of await readdir(mediaDir)) if (name.startsWith(id)) await unlink(path.join(mediaDir, name)).catch(() => {});
     await rm(directory, { recursive: true, force: true });
   }

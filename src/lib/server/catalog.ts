@@ -2,7 +2,7 @@ import path from 'node:path';
 import { createClient, SearchFilter, type Client, type Episode as SdkEpisode, type Series, type SeriesSummary } from 'openhongguo';
 import { demoCatalog, demoDetail, demoDramas } from '../demo';
 import { AppError, type Catalog, type ContentKind, type Drama, type DramaDetail, type Source } from '../types';
-import { curlTransport } from './transport';
+import { cacheRoot, transport } from './runtime';
 
 const state = globalThis as typeof globalThis & {
   piankeClient?: Promise<Client>;
@@ -11,10 +11,10 @@ const state = globalThis as typeof globalThis & {
 
 export function getClient(): Promise<Client> {
   state.piankeClient ??= createClient({
-    profile: path.join(process.cwd(), '.cache', 'anonymous.json'),
+    profile: path.join(cacheRoot, 'anonymous.json'),
     timeoutMs: 15_000,
     retryAttempts: 1,
-    transport: curlTransport,
+    transport,
   }).catch((error) => { state.piankeClient = undefined; throw error; });
   return state.piankeClient;
 }
