@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { SpeedInsights } from '@vercel/speed-insights/next';
 import { SourceProvider } from '@/components/providers';
 import { AppShell } from '@/components/shell';
 import './globals.css';
@@ -10,5 +11,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="zh-CN" data-scroll-behavior="smooth"><body><Suspense fallback={<div className="app-boot">片刻剧场<span>正在打开好故事…</span></div>}><SourceProvider><AppShell>{children}</AppShell></SourceProvider></Suspense></body></html>;
+  return <html lang="zh-CN" data-scroll-behavior="smooth"><body><Suspense fallback={<div className="app-boot">片刻剧场<span>正在打开好故事…</span></div>}><SourceProvider><AppShell>{children}</AppShell></SourceProvider></Suspense><SpeedInsights /></body></html>;
 }
