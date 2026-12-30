@@ -22,6 +22,22 @@ test('default stream selection prefers browser-compatible video and respects exp
   assert.throws(() => selectStream(streams, '4K'));
 });
 
+test('Vercel prefers 480p for initial playback but respects quality changes', (t) => {
+  const original = process.env.VERCEL;
+  t.after(() => {
+    if (original === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = original;
+  });
+  const streams = [1080, 480].map((height) => ({
+    url: 'https://example.test/video', definition: height + 'p', height, codec: 'h264', protected: false,
+  }));
+  process.env.VERCEL = '1';
+  assert.equal(selectStream(streams).definition, '480p');
+  assert.equal(selectStream(streams, '1080p').definition, '1080p');
+  process.env.VERCEL = '0';
+  assert.equal(selectStream(streams).definition, '1080p');
+});
+
 test('CENC input is prepared as a seekable MP4 and served with correct byte ranges', { timeout: 30_000 }, async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'pianke-media-test-'));
   const fixture = path.join(directory, 'encrypted.mp4');

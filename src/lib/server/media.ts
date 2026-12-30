@@ -43,6 +43,10 @@ async function playbackModel(id: string): Promise<PlaybackResult> {
 
 export function selectStream(streams: Stream[], quality = ''): Stream {
   const available = streams.filter((stream) => stream.url);
+  // Prepare a smaller file on cold serverless instances; explicit selections still win.
+  if (!quality && process.env.VERCEL === '1' && available.some((stream) => (stream.definition || stream.quality) === '480p')) {
+    quality = '480p';
+  }
   const matching = quality ? available.filter((stream) => (stream.definition || stream.quality || '原画') === quality) : available;
   if (!matching.length) throw new AppError('CONTENT_UNAVAILABLE', '这一集没有可用的清晰度。', 404);
   return [...matching].sort((a, b) => {
