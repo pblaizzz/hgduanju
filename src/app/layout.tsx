@@ -1,8 +1,10 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Suspense } from 'react';
 import { SourceProvider } from '@/components/providers';
 import { AppShell } from '@/components/shell';
 import './globals.css';
+
+export const viewport: Viewport = { viewportFit: 'cover', themeColor: '#ffffff' };
 
 export const metadata: Metadata = {
   title: { default: '片刻剧场 · 给故事一点时间', template: '%s · 片刻剧场' },
