@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ArrowsOut, CheckCircle, CircleNotch, FilmSlate, Play, SkipBack, SkipForward } from '@phosphor-icons/react';
+import { createEpisodeBuffer } from '@/lib/episode-buffer';
 import { fetchApi } from '@/lib/client';
 import { formatTime } from '@/lib/media-utils';
 import { readLibrary, saveWatchRecord } from '@/lib/library';
@@ -16,36 +17,38 @@ import { sourceHref, useSource } from './providers';
 export function WatchView({ id }: { id: string }) {
   const { source, ready } = useSource();
   const params = useSearchParams();
-  const router = useRouter();
+  const buffer = useMemo(() => createEpisodeBuffer(source), [source, id]);
   const requestedEpisode = params.get('ep');
   const [detail, setDetail] = useState<DramaDetail | null>(null);
-  const [selectedId, setSelectedId] = useState('');
+  const [initialId, setInitialId] = useState('');
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const [autoNext, setAutoNext] = useState(true);
   const [tab, setTab] = useState<'episodes' | 'about'>('episodes');
   const [notice, setNotice] = useState('');
   useEffect(() => { try { setAutoNext(localStorage.getItem('pianke-autonext') !== 'false'); } catch {} }, []);
+  useEffect(() => buffer.clear, [buffer, autoNext]);
   useEffect(() => {
     if (!ready) return;
     const controller = new AbortController();
-    setDetail(null); setError(''); setSelectedId(''); setNotice('');
+    setDetail(null); setError(''); setInitialId(''); setNotice('');
     fetchApi<DramaDetail>(`/api/catalog?view=detail&source=${source}&id=${encodeURIComponent(id)}`, controller.signal).then((result) => {
       const record = readLibrary().history.find((item) => item.drama.id === id && item.drama.source === source);
-      const episode = requestedEpisode ? result.episodes.find((item) => item.id === requestedEpisode) : resumeEpisode(result.episodes, record);
-      if (!episode) { setError('没有找到这个分集，请返回详情页重新选集。'); return; }
-      if (!episode.playable) { setError('这一集暂不支持匿名观看，请选择其他分集。'); return; }
-      setDetail(result); setSelectedId(episode.id);
+      setDetail(result);
+      setInitialId(resumeEpisode(result.episodes, record)?.id || '');
     }).catch((cause) => { if (!controller.signal.aborted) setError(cause.message); });
     return () => controller.abort();
-  }, [ready, id, source, requestedEpisode, retry]);
-  const episode = detail?.episodes.find((item) => item.id === selectedId);
-  const index = detail?.episodes.findIndex((item) => item.id === selectedId) ?? -1;
+  }, [ready, id, source, retry]);
+  const index = detail?.episodes.findIndex((item) => item.id === (requestedEpisode || initialId)) ?? -1;
+  const episode = detail?.episodes[index];
+  const selectionError = !detail ? '' : !episode ? '没有找到这个分集，请返回详情页重新选集。'
+    : !episode.playable ? '这一集暂不支持匿名观看，请选择其他分集。' : '';
   const previous = detail?.episodes[index - 1];
   const next = detail?.episodes[index + 1];
   function choose(item: Episode) {
     if (!item.playable) { setNotice('这一集暂时不可播放，请选择其他分集。'); return; }
-    router.replace(sourceHref(`/watch/${id}?ep=${encodeURIComponent(item.id)}`, source), { scroll: false });
+    setNotice('');
+    window.history.replaceState(null, '', sourceHref(`/watch/${id}?ep=${encodeURIComponent(item.id)}`, source));
   }
   function ended() {
     if (!next) setNotice('这一部故事，已经陪你看到最后。');
@@ -53,10 +56,10 @@ export function WatchView({ id }: { id: string }) {
     else if (autoNext) setNotice(`第 ${next.number} 集暂时不可播放，自动连播已停止。`);
     else setNotice('本集已看完，可以选择下一集继续。');
   }
-  return <div className="page-content watch-page"><div className="watch-breadcrumb"><Link className="back-link" href={sourceHref(`/drama/${id}`, source)}><ArrowLeft size={17} />剧集详情</Link></div>{error ? <ErrorState message={error} retry={() => setRetry((n) => n + 1)} /> : !detail || !episode ? <div className="player-loading"><CircleNotch size={34} className="spin" /><p>正在加载…</p></div> : <div className="watch-grid"><section className="watch-main"><VideoPlayer key={`${source}:${episode.id}`} drama={detail.drama} episode={episode} source={source} onEnded={ended} /><div className="watch-info"><div><h1>{detail.drama.title}</h1><p>第 {episode.number} 集<span> / 共 {detail.episodes.length} 集</span></p></div><FavoriteButton drama={detail.drama} compact /></div><div className="watch-toolbar"><div className="episode-navigation"><button className="button secondary" disabled={!previous?.playable} onClick={() => previous && choose(previous)}><SkipBack size={17} />上一集</button><button className="button primary" disabled={!next?.playable} onClick={() => next && choose(next)}>下一集<SkipForward size={17} /></button></div><label className="autonext-toggle"><input type="checkbox" checked={autoNext} onChange={(event) => { setAutoNext(event.target.checked); try { localStorage.setItem('pianke-autonext', String(event.target.checked)); } catch {} }} /><span className="switch-track" />自动连播</label></div>{notice && <div className="playback-notice" role="status"><CheckCircle size={19} />{notice}</div>}{source === 'demo' && <div className="sample-attribution"><FilmSlate size={18} /><span>当前播放：Big Buck Bunny 预告片 · Blender Foundation · CC BY 3.0</span><a href="https://peach.blender.org/" target="_blank" rel="noreferrer">作品来源 <ArrowRight size={14} /></a></div>}</section><aside className="watch-sidebar"><div className="watch-tabs" role="tablist" aria-label="剧集信息"><button role="tab" aria-selected={tab === 'episodes'} onClick={() => setTab('episodes')}>选集<span>{detail.episodes.length}</span></button><button role="tab" aria-selected={tab === 'about'} onClick={() => setTab('about')}>简介</button></div>{tab === 'episodes' ? <div role="tabpanel"><p className="watch-episode-hint">正在观看 · 第 {episode.number} 集</p><EpisodePicker key={id} compact episodes={detail.episodes} selected={episode.id} onPick={choose} /></div> : <div role="tabpanel" className="watch-about"><h2>{detail.drama.title}</h2><p>{detail.drama.description || '暂无简介。'}</p><div className="detail-meta">{detail.drama.tags.map((tag) => <span key={tag}>{tag}</span>)}</div></div>}</aside></div>}</div>;
+  return <div className="page-content watch-page"><div className="watch-breadcrumb"><Link className="back-link" href={sourceHref(`/drama/${id}`, source)}><ArrowLeft size={17} />剧集详情</Link></div>{error || selectionError ? <ErrorState message={error || selectionError} retry={() => setRetry((n) => n + 1)} /> : !detail || !episode ? <div className="player-loading"><CircleNotch size={34} className="spin" /><p>正在加载…</p></div> : <div className="watch-grid"><section className="watch-main"><VideoPlayer key={`${source}:${episode.id}`} drama={detail.drama} episode={episode} source={source} buffer={buffer} preloadId={autoNext && next?.playable ? next.id : undefined} onEnded={ended} /><div className="watch-info"><div><h1>{detail.drama.title}</h1><p>第 {episode.number} 集<span> / 共 {detail.episodes.length} 集</span></p></div><FavoriteButton drama={detail.drama} compact /></div><div className="watch-toolbar"><div className="episode-navigation"><button className="button secondary" disabled={!previous?.playable} onClick={() => previous && choose(previous)}><SkipBack size={17} />上一集</button><button className="button primary" disabled={!next?.playable} onClick={() => next && choose(next)}>下一集<SkipForward size={17} /></button></div><label className="autonext-toggle"><input type="checkbox" checked={autoNext} onChange={(event) => { setAutoNext(event.target.checked); try { localStorage.setItem('pianke-autonext', String(event.target.checked)); } catch {} }} /><span className="switch-track" />自动连播</label></div>{notice && <div className="playback-notice" role="status"><CheckCircle size={19} />{notice}</div>}{source === 'demo' && <div className="sample-attribution"><FilmSlate size={18} /><span>当前播放：Big Buck Bunny 预告片 · Blender Foundation · CC BY 3.0</span><a href="https://peach.blender.org/" target="_blank" rel="noreferrer">作品来源 <ArrowRight size={14} /></a></div>}</section><aside className="watch-sidebar"><div className="watch-tabs" role="tablist" aria-label="剧集信息"><button role="tab" aria-selected={tab === 'episodes'} onClick={() => setTab('episodes')}>选集<span>{detail.episodes.length}</span></button><button role="tab" aria-selected={tab === 'about'} onClick={() => setTab('about')}>简介</button></div>{tab === 'episodes' ? <div role="tabpanel"><p className="watch-episode-hint">正在观看 · 第 {episode.number} 集</p><EpisodePicker key={id} compact episodes={detail.episodes} selected={episode.id} onPick={choose} /></div> : <div role="tabpanel" className="watch-about"><h2>{detail.drama.title}</h2><p>{detail.drama.description || '暂无简介。'}</p><div className="detail-meta">{detail.drama.tags.map((tag) => <span key={tag}>{tag}</span>)}</div></div>}</aside></div>}</div>;
 }
 
-function VideoPlayer({ drama, episode, source, onEnded }: { drama: Drama; episode: Episode; source: Source; onEnded: () => void }) {
+function VideoPlayer({ drama, episode, source, buffer, preloadId, onEnded }: { drama: Drama; episode: Episode; source: Source; buffer: ReturnType<typeof createEpisodeBuffer>; preloadId?: string; onEnded: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playback, setPlayback] = useState<PlaybackInfo | null>(null);
   const [quality, setQuality] = useState('');
@@ -79,10 +82,21 @@ function VideoPlayer({ drama, episode, source, onEnded }: { drama: Drama; episod
   useEffect(() => {
     const controller = new AbortController();
     setPlayback(null); setError(''); setNeedsPlay(false); setPlaying(false);
-    fetchApi<PlaybackInfo>(`/api/playback/${encodeURIComponent(episode.id)}?${new URLSearchParams({ source, quality })}`, controller.signal)
-      .then(setPlayback).catch((cause) => { if (!controller.signal.aborted) setError(cause.message); });
-    return () => controller.abort();
-  }, [episode.id, source, quality, retry]);
+    let objectUrl: string | undefined;
+    buffer.load(episode.id, quality, controller.signal).then(({ info, blob }) => {
+      if (controller.signal.aborted) return;
+      if (blob) objectUrl = URL.createObjectURL(blob);
+      setPlayback(objectUrl ? { ...info, src: objectUrl } : info);
+    }).catch((cause) => { if (!controller.signal.aborted) setError(cause.message); });
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [buffer, episode.id, quality, retry]);
+  const shouldPreload = playing && elapsed >= 10 && !error;
+  useEffect(() => {
+    if (shouldPreload && preloadId) void buffer.preload(preloadId);
+  }, [buffer, preloadId, shouldPreload]);
   function persist() {
     if (!hasPlayed.current || !progress.current.duration) return;
     const record: WatchRecord = { drama, episodeId: episode.id, episodeNumber: episode.number, ...progress.current, updatedAt: Date.now() };
