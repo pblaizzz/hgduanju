@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { createClient, SearchFilter, type Client, type Series, type SeriesDetail, type SeriesSummary } from 'openhongguo';
+import { createClient, SearchFilter, type Client, type Episode as SdkEpisode, type Series, type SeriesSummary } from 'openhongguo';
 import { demoCatalog, demoDetail, demoDramas } from '../demo';
 import { AppError, type Catalog, type ContentKind, type Drama, type DramaDetail, type Source } from '../types';
 import { curlTransport } from './transport';
@@ -44,25 +44,28 @@ export function normalizeDrama(series: SeriesSummary | Series, kind: ContentKind
   };
 }
 
-function normalizeDetail(detail: SeriesDetail): DramaDetail {
+function normalizeDetail(series: Series, episodes: SdkEpisode[]): DramaDetail {
   return {
-    drama: normalizeDrama(detail.series!), source: 'live',
-    episodes: detail.episodes.map((ep) => ({ id: ep.id, number: ep.number, title: ep.title || `第 ${ep.number} 集`, playable: ep.playable, vertical: !!ep.vertical })),
+    drama: normalizeDrama(series), source: 'live',
+    episodes: episodes.map((ep) => ({ id: ep.id, number: ep.number, title: ep.title || `第 ${ep.number} 集`, playable: ep.playable, vertical: !!ep.vertical })),
   };
 }
 
 async function enrichSummaries(items: Drama[], client: Client): Promise<Drama[]> {
   const missing = items.filter((item) => !item.cover || !item.episodeCount).slice(0, 12);
   if (!missing.length) return items;
-  try {
-    const details = await client.getSeriesBatch(missing.map((item) => item.id));
-    const byId = new Map(details.filter((item) => item.series).map((item) => [item.series!.id, item]));
-    for (const [id, detail] of byId) await cached(`detail:${id}`, async () => normalizeDetail(detail));
-    return items.map((item) => {
-      const detail = byId.get(item.id);
-      return detail?.series ? { ...normalizeDrama(detail.series, item.kind), heat: item.heat || normalizeDrama(detail.series).heat } : item;
-    });
-  } catch { return items; } // Optional artwork metadata must not hide an otherwise usable catalog.
+  // The legacy batch endpoint now returns an empty body. Read details individually
+  // and treat artwork metadata as optional so it cannot hide a usable catalog.
+  const byId = new Map<string, Series>();
+  for (const item of missing) {
+    try { byId.set(item.id, await client.getSeries(item.id)); } catch { /* Keep the summary as-is. */ }
+  }
+  return items.map((item) => {
+    const series = byId.get(item.id);
+    if (!series) return item;
+    const enriched = normalizeDrama(series, item.kind);
+    return { ...enriched, heat: item.heat || enriched.heat };
+  });
 }
 
 export async function getCatalog(options: { source: Source; view?: string; query?: string; kind?: ContentKind; cursor?: string }): Promise<Catalog> {
@@ -94,9 +97,13 @@ export async function getDetail(id: string, source: Source): Promise<DramaDetail
   assertLiveId(id);
   return cached(`detail:${id}`, async () => {
     const client = await getClient();
-    const [detail] = await client.getSeriesBatch([id]);
-    if (!detail?.series) throw new AppError('CONTENT_UNAVAILABLE', '这部剧已下架或暂时无法访问。', 404);
-    return normalizeDetail(detail);
+    // The SDK's batch detail endpoint still uses the retired player API, which
+    // answers 200 with an empty body. The single-series and episode list calls
+    // use the current endpoint and both carry the same series payload.
+    const series = await client.getSeries(id);
+    const page = await client.listEpisodes(id);
+    if (!series || !page.items.length) throw new AppError('CONTENT_UNAVAILABLE', '这部剧已下架或暂时无法访问。', 404);
+    return normalizeDetail(series, page.items);
   });
 }
 

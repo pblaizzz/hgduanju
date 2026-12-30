@@ -47,7 +47,10 @@ test('HEIC covers are served to browsers as JPEGs', { timeout: 15_000 }, async (
   const id = '990000000000000002';
   try {
     const origin = await listen(server);
-    state.piankeClient = Promise.resolve({ getSeriesBatch: async () => [{ series: { id, title: 'Test cover', cover_url: origin + '/cover.heic' }, episodes: [] }] } as unknown as Client);
+    state.piankeClient = Promise.resolve({
+      getSeries: async () => ({ id, title: 'Test cover', cover_url: origin + '/cover.heic' }),
+      listEpisodes: async () => ({ items: [{ id, number: 1, title: '第 1 集', playable: true }], has_more: false }),
+    } as unknown as Client);
     const result = await cover(new NextRequest(`http://localhost/api/cover/${id}`), { params: Promise.resolve({ id }) });
     assert.equal(result.status, 200);
     assert.equal(result.headers.get('content-type'), 'image/jpeg');
