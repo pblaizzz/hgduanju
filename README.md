@@ -36,6 +36,28 @@ npm run dev
 - 观看记录及收藏保存在当前站点的 `localStorage`，不会跨浏览器或跨设备同步。
 - 可复制 `.env.example` 为 `.env.local`，将 `NEXT_PUBLIC_DEFAULT_SOURCE` 设为 `live` 或 `demo`。
 
+
+## iOS App
+
+仓库内的 `ios/Pianke.xcodeproj` 是原生 SwiftUI 客户端，不使用 WebView。
+
+- 首页、分类、搜索、剧集详情和选集。
+- App 通过 `/api/app/playback/{episodeId}` 获取流地址和内容密钥；该接口只响应带 `X-Pianke-Client: ios` 的请求。
+- 视频由 App 通过 `URLSession` 下载到本地，使用 CommonCrypto 在设备上解密 CENC AES-CTR，再用 `AVPlayer` 播放。
+- 默认优先 720p，下载后的文件保存在 App 缓存目录；观看记录和断点续播保存在本机。
+- 服务地址默认为 `https://drama.pblai.cloud`。调试时可用环境变量 `PIANKE_BASE_URL` 指向本地服务。
+- 服务端设置 `PIANKE_APP_TOKEN` 后，App 需要提供同名请求头 `X-Pianke-Token`；可通过 `PiankeAppToken` Info.plist 项或调试环境变量配置。
+
+构建：
+
+```sh
+xcodebuild -project ios/Pianke.xcodeproj -scheme Pianke -configuration Debug \
+  -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath /tmp/pianke-derived CODE_SIGNING_ALLOWED=NO build
+```
+
+当前 App 的本地解密器支持上游实际使用的单文件 MP4（`cenc-aes-ctr`、8/16 字节 IV、无子样本加密）。遇到独立音轨、DASH 或子样本加密时会显示不支持提示。
+
 ## 检查
 
 ```sh
