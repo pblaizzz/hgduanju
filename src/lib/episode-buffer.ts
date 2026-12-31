@@ -13,6 +13,7 @@ export function createEpisodeBuffer(source: Source) {
 
   async function download(id: string, signal: AbortSignal): Promise<Buffered> {
     const info = await request(id, '', signal);
+    if (info.hls) return { info };
     try {
       signal.throwIfAborted();
       const response = await fetch(info.src, { signal, priority: 'low' });

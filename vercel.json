@@ -1,4 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": { "deploymentEnabled": { "app-direct-720p": false } },
   "regions": ["hkg1"]
 }

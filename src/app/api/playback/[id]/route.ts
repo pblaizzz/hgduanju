@@ -3,7 +3,6 @@ import { getPlaybackInfo } from '@/lib/server/media';
 import { apiError, readSource } from '@/lib/server/http';
 
 export const runtime = 'nodejs';
-export const maxDuration = 180;
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {

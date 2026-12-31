@@ -22,7 +22,7 @@ const messages: Record<string, string> = {
   DEVICE_REJECTED: '当前匿名设备已被上游拒绝，暂时无法访问。',
   SIGNATURE_REJECTED: '上游接口暂时不可用，请稍后再试。',
   TRANSPORT: '暂时无法连接片源服务，请检查网络或体验样片。',
-  DRM_PROTECTED: '这一集暂时无法准备播放，请换一集试试。',
+  DRM_PROTECTED: '该集需要授权播放，请在官方平台观看。',
 };
 
 export function apiError(error: unknown): NextResponse {

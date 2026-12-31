@@ -37,6 +37,7 @@ export interface DramaDetail {
 }
 
 export interface PlaybackInfo {
+  hls?: boolean;
   src: string;
   quality: string;
   qualities: string[];

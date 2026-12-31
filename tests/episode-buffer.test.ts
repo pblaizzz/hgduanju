@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createEpisodeBuffer } from '../src/lib/episode-buffer';
 
-const info = { src: '/api/media/2', quality: '480p', qualities: ['480p'], source: 'live' };
+const info = { src: 'https://example.test/2.mp4', quality: '480p', qualities: ['480p'], source: 'live' };
 const video = () => new Response('video', { headers: { 'Content-Type': 'video/mp4' } });
 const signal = () => new AbortController().signal;
 
@@ -71,4 +71,13 @@ test('playback is requested normally after a failed background lookup', async (t
   await buffer.preload('2');
   assert.deepEqual(await buffer.load('2', '', signal()), { info });
   assert.equal(attempts, 2);
+});
+
+test('HLS preloading leaves playlist handling to the native media player', async (t) => {
+  const playlist = { ...info, hls: true, src: 'https://example.test/video.m3u8' };
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(playlist));
+  const buffer = createEpisodeBuffer('live');
+  await buffer.preload('2');
+  assert.deepEqual(await buffer.load('2', '', signal()), { info: playlist });
+  assert.equal(fetch.mock.callCount(), 1);
 });

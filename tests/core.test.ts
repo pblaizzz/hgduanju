@@ -1,24 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRange, formatTime } from '../src/lib/media-utils';
+import { formatTime } from '../src/lib/media-utils';
 import { demoCatalog, demoDetail, demoDramas, validDemoEpisode } from '../src/lib/demo';
 import { parseLibrary, updateHistory } from '../src/lib/library';
 import { resumeEpisode } from '../src/lib/resume';
 import type { WatchRecord } from '../src/lib/types';
-
-test('byte ranges support seeking, open ranges and suffix ranges', () => {
-  assert.deepEqual(parseRange('bytes=20-49', 100), { start: 20, end: 49 });
-  assert.deepEqual(parseRange('bytes=20-', 100), { start: 20, end: 99 });
-  assert.deepEqual(parseRange('bytes=-20', 100), { start: 80, end: 99 });
-  assert.deepEqual(parseRange('bytes=20-999', 100), { start: 20, end: 99 });
-  assert.equal(parseRange(null, 100), null);
-});
-
-test('invalid and multipart ranges are rejected', () => {
-  for (const header of ['bytes=100-', 'bytes=50-20', 'bytes=-0', 'bytes=-', 'bytes=0-2,4-6', 'items=0-9', 'bytes=9007199254740992-']) {
-    assert.equal(parseRange(header, 100), 'invalid', header);
-  }
-});
 
 test('time display handles unavailable metadata', () => {
   assert.equal(formatTime(NaN), '00:00');
